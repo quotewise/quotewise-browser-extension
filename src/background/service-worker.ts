@@ -116,6 +116,10 @@ const WEB_NAVIGATION_PLATFORM_FILTERS = Object.values(PLATFORM_DEFINITIONS)
 const PRELOADED_DUPLICATE_MAX_AGE_MS = 60_000;
 const POST_EXTRACTION_RETRY_DELAYS_MS = [1_000, 2_500, 5_000] as const;
 const AUTOMATIC_PREFLIGHT_TIMEOUT_MS = 8_000;
+// Long enough to cover every re-send of a post seen in production logs, short enough that
+// reloading after creating a missing originator still re-checks.
+const AUTOMATIC_PREFLIGHT_REUSE_MS = 5_000;
+let lastCompletedAutomaticPreflight: { key: string; completedAt: number } | null = null;
 // ORIGINATOR_FALLBACK_TIMEOUT_MS is owned by the originator-probe module; the
 // keepalive window has to cover a preflight plus its timeout fallback probe.
 const AUTOMATIC_PREFLIGHT_KEEPALIVE_MS = AUTOMATIC_PREFLIGHT_TIMEOUT_MS + ORIGINATOR_FALLBACK_TIMEOUT_MS + 1_000;
@@ -162,6 +166,10 @@ function automaticPostOperationKey(tabId: number | undefined, url?: string): str
 
 function automaticPreflightCacheKey(tabId: number | undefined, url: string): string {
   return automaticPostOperationKey(tabId, url) ?? url;
+}
+
+function completedPreflightKey(tabId: number, url: string, handle: string | undefined): string {
+  return `${automaticPreflightCacheKey(tabId, url)}|${handle?.toLowerCase() ?? ''}`;
 }
 
 function isSamePostPageUrl(expectedUrl?: string, currentUrl?: string): boolean {
@@ -2012,6 +2020,26 @@ async function runAutomaticPreflightForExtractedPost(
 
   debugLog('Post data stored:', validatedData.text.substring(0, 50) + '...');
 
+  // The content script re-sends a post it already sent (adapter restart on its URL poll, text
+  // changes while the page hydrates). The request carries only handle and URL, so a preflight
+  // that just completed for this tab and post already holds the answer.
+  if (
+    tabId !== undefined &&
+    lastCompletedAutomaticPreflight?.key === completedPreflightKey(tabId, sourceUrl, handle) &&
+    Date.now() - lastCompletedAutomaticPreflight.completedAt < AUTOMATIC_PREFLIGHT_REUSE_MS &&
+    getCachedDuplicateResultForTab(tabId, sourceUrl).hasResult
+  ) {
+    recordPreflightDiagnostic({
+      status: 'skipped',
+      trigger: 'automatic-preflight',
+      tabId,
+      url: sourceUrl,
+      handle,
+      reason: 'recent_preflight_reused',
+    });
+    return;
+  }
+
   // Clear stale preloaded caches to prevent race conditions.
   // Do this only when starting a new preflight; forced extraction can race with
   // the content script's own auto-send for the same tweet.
@@ -3027,6 +3055,12 @@ async function checkQuoteCollectionStatus(
       duplicate: summarizeDuplicateResult(duplicateResult ?? null),
       originator: summarizeOriginatorResult(originatorResult),
     });
+    if (targetTabId) {
+      lastCompletedAutomaticPreflight = {
+        key: completedPreflightKey(targetTabId, sourceUrl, handle),
+        completedAt: Date.now(),
+      };
+    }
   } catch (error) {
     console.error('Error checking quote collection status:', error);
     recordPreflightDiagnostic({

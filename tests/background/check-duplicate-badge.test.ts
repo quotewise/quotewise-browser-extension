@@ -841,6 +841,67 @@ describe('CHECK_DUPLICATE toolbar badge updates', () => {
     ))).toHaveLength(1);
   });
 
+  it('reuses a just-completed automatic preflight when the same post is extracted again', async () => {
+    const handleMessage = jest.fn((message, _sender, sendResponse) => {
+      if (message.type === 'PREFLIGHT_CHECK') {
+        sendResponse({
+          success: true,
+          originator: {
+            found: false,
+            handle: 'test',
+            platform: 'twitter',
+            create_url: 'https://quotewise.io/originators/new?handle=test',
+          },
+          duplicate_check: newQuoteResult,
+        });
+      }
+      return Promise.resolve();
+    });
+    mockServiceWorkerDependencies({ handleMessage });
+
+    const tab = { id: 22, url: 'https://x.com/test/status/123' };
+    chrome.tabs.get = jest.fn().mockResolvedValue(tab);
+
+    const { MessageType } = await import('../../src/types/chrome');
+    await import('../../src/background/service-worker');
+
+    const startupListener = (chrome.runtime.onStartup.addListener as jest.Mock).mock.calls[0][0];
+    await startupListener();
+
+    const runtimeListener = (chrome.runtime.onMessage.addListener as jest.Mock).mock.calls[0][0];
+    const extract = async (): Promise<void> => {
+      const sendResponse = jest.fn();
+      runtimeListener({ type: MessageType.POST_DATA_EXTRACTED, data: tweetData }, { tab }, sendResponse);
+      await flushPromises(60);
+      expect(sendResponse).toHaveBeenCalledWith({ success: true });
+    };
+    const preflightCalls = (): unknown[] => (
+      handleMessage.mock.calls.filter(([message]) => message.type === 'PREFLIGHT_CHECK')
+    );
+    const preloadClears = (): unknown[] => (
+      (chrome.storage.local.remove as jest.Mock).mock.calls.filter(([keys]) => (
+        Array.isArray(keys) && keys.includes('preloadedDuplicateCheck')
+      ))
+    );
+
+    await extract();
+    expect(preflightCalls()).toHaveLength(1);
+
+    // The content script re-sends the post after the first preflight has finished.
+    await extract();
+    expect(preflightCalls()).toHaveLength(1);
+    expect(preloadClears()).toHaveLength(1);
+
+    const later = Date.now() + 6_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(later);
+    try {
+      await extract();
+    } finally {
+      nowSpy.mockRestore();
+    }
+    expect(preflightCalls()).toHaveLength(2);
+  });
+
   it('runs originator fallback on automatic preflight timeout without clearing to ready first', async () => {
     const handleMessage = jest.fn((message, _sender, sendResponse) => {
         if (message.type === 'PREFLIGHT_CHECK') {
