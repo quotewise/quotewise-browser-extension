@@ -15,7 +15,7 @@ import { CollectionPicker } from './components/collection-picker';
 import type { CollectionAddOutcome } from './components/collection-seed';
 import { describeSelection, seedSelection, summarizeAdds } from './components/collection-seed';
 import { QuotePreview } from './components/quote-preview';
-import { OriginatorLookup } from './components/originator-lookup';
+import { OriginatorLookup, type LookupOutcome } from './components/originator-lookup';
 import { ActionButton } from './components/action-button';
 import { CaptureProgressIndicator } from './components/progress-indicator';
 import { FirstRunNotice } from './components/first-run-notice';
@@ -1821,7 +1821,7 @@ export class OverlayBar {
     if (!sourceUrl) return;
 
     try {
-      const storage = await chrome.storage.local.get(['preloadedDuplicateCheck']);
+      const storage = await chrome.storage.local.get<Pick<LookupOutcome, 'preloadedDuplicateCheck'>>(['preloadedDuplicateCheck']);
       if (storage.preloadedDuplicateCheck?.url === sourceUrl) {
         await chrome.storage.local.remove(['preloadedDuplicateCheck']);
       }

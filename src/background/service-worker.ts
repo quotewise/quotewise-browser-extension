@@ -7,7 +7,7 @@
  */
 
 import { MessageType, type ExtensionMessage, type CapturedPostData, type CapturePlatform } from '../types/index';
-import { DEFAULT_SETTINGS, type Settings } from '../types/chrome';
+import { DEFAULT_SETTINGS, type Settings, type ExtensionStorage } from '../types/chrome';
 import { initializeApiHandler } from './api-handler';
 import { AuthenticationMonitor } from './auth-monitor';
 import { initializeStorageCleanup, STORAGE_CLEANUP_ALARM } from './storage-cleanup';
@@ -1468,7 +1468,7 @@ chrome.runtime.onMessage.addListener((
 
           // Re-check collection status for current tweet now that we're authenticated
           // Without this, the badge stays green/empty after login instead of ★/✓/+
-          const stored = await chrome.storage.local.get(['currentPost', 'currentTweet']);
+          const stored = await chrome.storage.local.get<ExtensionStorage>(['currentPost', 'currentTweet']);
           const storedCapture = stored.currentPost?.data ?? stored.currentTweet?.data;
           if (storedCapture) {
             const tabId = sender.tab?.id;
@@ -3110,7 +3110,7 @@ async function handleGetPostData(
 ) {
   try {
     // Get stored post data, with a legacy currentTweet fallback.
-    const result = await chrome.storage.local.get(['currentPost', 'currentTweet']);
+    const result = await chrome.storage.local.get<ExtensionStorage>(['currentPost', 'currentTweet']);
     const currentPost = result.currentPost ?? result.currentTweet;
     
     // If no tabId (popup request), get the active tab

@@ -48,7 +48,7 @@ export class OriginatorLookup {
       // Try to get preloaded duplicate data for passthrough
       let preloadedDuplicateCheck: LookupOutcome['preloadedDuplicateCheck'];
       try {
-        const storage = await chrome.storage.local.get(['preloadedDuplicateCheck']);
+        const storage = await chrome.storage.local.get<Pick<LookupOutcome, 'preloadedDuplicateCheck'>>(['preloadedDuplicateCheck']);
         if (storage.preloadedDuplicateCheck) {
           preloadedDuplicateCheck = storage.preloadedDuplicateCheck;
         }
@@ -60,7 +60,9 @@ export class OriginatorLookup {
 
     // 2. Check preloaded data from service worker
     try {
-      const storage = await chrome.storage.local.get(['preloadedOriginator', 'preloadedDuplicateCheck']);
+      const storage = await chrome.storage.local.get<Pick<LookupOutcome, 'preloadedDuplicateCheck'> & {
+        preloadedOriginator?: { handle: string; platform?: CapturePlatform; originator: unknown; create_url?: string; timestamp: number };
+      }>(['preloadedOriginator', 'preloadedDuplicateCheck']);
       const preloaded = storage.preloadedOriginator;
 
       const preloadedHandleMatches = preloaded?.handle === normalizedHandle || preloaded?.handle === cacheKey;
