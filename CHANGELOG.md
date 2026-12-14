@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format is based on
 ## [Unreleased]
 
 ### Fixed
+- Stop sending a second page-load preflight for a post that was just checked. The content
+  script re-sends a post after its URL poll restarts the adapter or the page hydrates, and
+  the worker only deduplicated requests still in flight. A preflight that completed for the
+  same tab, post and handle in the last 5 seconds is now reused, which also keeps the
+  preloaded tray caches from being cleared.
 - Handle the server's new `inconclusive_unscoped` duplicate-check verdict. A check run
   without an originator skips the trigram pass, so the server no longer claims `new_quote`
   for it. The extension previously fell through to a `default` branch and badged such
