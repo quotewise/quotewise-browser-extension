@@ -4,6 +4,7 @@
  */
 
 import { debugLog } from '../config/environment';
+import type { ExtensionStorage } from '../types/chrome';
 
 /**
  * chrome.alarms name for the recurring storage-cleanup pass. Used here to
@@ -238,7 +239,7 @@ export class StorageCleanupService {
     };
     
     try {
-      const result = await chrome.storage.local.get([
+      const result = await chrome.storage.local.get<ExtensionStorage & { lastAuthCheck?: StoredAuthCheck; originator_search_history?: unknown }>([
         'currentPost',
         'currentTweet',
         'lastAuthCheck', 
@@ -246,9 +247,10 @@ export class StorageCleanupService {
       ]);
       
       // Check posts
-      if (result.currentPost || result.currentTweet) {
+      const post = result.currentPost ?? result.currentTweet;
+      if (post) {
         stats.posts.count = 1;
-        stats.posts.oldestAge = now - (result.currentPost ?? result.currentTweet).timestamp;
+        stats.posts.oldestAge = now - post.timestamp;
       }
       
       // Check auth
